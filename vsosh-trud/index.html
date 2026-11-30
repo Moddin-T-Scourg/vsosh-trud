@@ -72,33 +72,18 @@
     <div class="auth-head">
       <span class="auth-badge">Вход на сайт</span>
       <h2 id="authTitle">Кто вы?</h2>
-      <p class="auth-sub">Выберите роль и войдите. Прогресс и настройки сохраняются на сервере.</p>
+      <p class="auth-sub">Введите имя, чтобы начать. Прогресс и настройки сохраняются в этом браузере.</p>
     </div>
     <div class="auth-body">
       <label class="auth-field"><span>Имя</span><input type="text" id="authName" placeholder="Ваше имя" autocomplete="name"></label>
-      <div class="auth-roles" role="radiogroup" aria-label="Роль">
-        <button type="button" class="auth-role is-on" data-auth-role="student" aria-pressed="true">
-          <span class="auth-role-mark" aria-hidden="true">🎓</span>
-          <span class="auth-role-txt"><b>Обучающийся</b><span>Решать задания, смотреть прогресс</span></span>
-        </button>
-        <button type="button" class="auth-role" data-auth-role="admin" aria-pressed="false">
-          <span class="auth-role-mark" aria-hidden="true">🛠</span>
-          <span class="auth-role-txt"><b>Администратор</b><span>Вход по паролю: косметические правки</span></span>
-        </button>
-        <button type="button" class="auth-role" data-auth-role="owner" aria-pressed="false">
-          <span class="auth-role-mark" aria-hidden="true">🏠</span>
-          <span class="auth-role-txt"><b>Владелец</b><span>доступно только с устройства владельца</span></span>
-        </button>
-      </div>
-      <label class="auth-field" id="authPasswordField" hidden><span>Пароль</span><input type="password" id="authPassword" autocomplete="current-password"></label>
       <p class="auth-hint" id="authPwdHint" hidden></p>
       <p class="auth-error" id="authError" hidden></p>
       <div class="auth-actions">
-        <button type="button" class="btn btn-primary btn-block" id="authEnter">Войти</button>
+        <button type="button" class="btn btn-primary btn-block" id="authEnter">Начать</button>
         <button type="button" class="btn btn-ghost btn-block" id="authGuest">Продолжить как гость</button>
       </div>
     </div>
-    <div class="auth-foot">Гость может заниматься, но прогресс не сохранится на сервере.</div>
+    <div class="auth-foot">Прогресс сохраняется в этом браузере — он не пропадёт после перезагрузки страницы.</div>
   </div>
 </div>
 

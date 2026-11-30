@@ -31,7 +31,6 @@
   };
 
   var PROFILE_KEY = 'vsosh-trud-profile-v1';
-  var ROLE_KEY = 'vsosh-trud-role-v1';
   var TRIAL_HISTORY_KEY = 'vsosh-trud-trial-history-v1';
   var MISTAKES_KEY = 'vsosh-trud-mistakes-v1';
   var PLAN_KEY = 'vsosh-trud-plan-v1';
@@ -49,14 +48,6 @@
   var survey = null;       // ответы начального опроса обучающегося
   var schedule = null;     // расписание занятий: { slots:[{day,from,mins}], remind: 20, on: true }
   var modernApplied = {};  // реестр внедрённых модернизаций
-  var OWNER_TASK_KEY = 'vsosh-trud-owner-task-count-v1';
-  var ownerTaskCountOn = false;
-  function loadOwnerTaskCount() {
-    try { ownerTaskCountOn = localStorage.getItem(OWNER_TASK_KEY) === 'on'; } catch (e) { ownerTaskCountOn = false; }
-  }
-  function saveOwnerTaskCount() {
-    try { localStorage.setItem(OWNER_TASK_KEY, ownerTaskCountOn ? 'on' : 'off'); } catch (e) { /* ignore */ }
-  }
   function loadProfile() {
     try {
       var p = localStorage.getItem(PROFILE_KEY);
@@ -193,8 +184,8 @@
       var raw = localStorage.getItem(SESSION_KEY);
       if (raw) {
         SESSION = JSON.parse(raw);
-        /* старые сессии без токена недействительны */
-        if (!SESSION.token) SESSION = null;
+        /* локальная сессия без токена: хранит имя; без имени — невалидна */
+        if (!SESSION || !SESSION.name) SESSION = null;
       }
     } catch (e) { /* ignore */ }
   }
@@ -220,22 +211,6 @@
     xhr.onerror = function () { cb(new Error('Сеть недоступна')); };
     if (body && body.token) delete body.token;
     xhr.send(body ? JSON.stringify(body) : null);
-  }
-
-  function currentRole() {
-    if (SESSION) return SESSION.role;
-    return role; // legacy user/admin — в сайт-режиме не используется
-  }
-
-  function loadRole() {
-    try {
-      var r = localStorage.getItem(ROLE_KEY);
-      if (r === 'user' || r === 'admin') role = r;
-    } catch (e) { /* sandboxed preview */ }
-    readSession();
-  }
-  function saveRole() {
-    try { localStorage.setItem(ROLE_KEY, role); } catch (e) { /* ignore */ }
   }
 
   var THEME_KEY = 'vsosh-trud-theme-v1';
@@ -1322,12 +1297,6 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
-  function roleLabel(r) {
-    if (r === 'owner') return 'Владелец';
-    if (r === 'admin') return 'Администратор';
-    return 'Обучающийся';
-  }
-
   function toast(msg) {
     var t = $('#toast');
     if (!t) return;
@@ -1364,17 +1333,10 @@
       (siteEnabled()
         ? '<div class="sb-session">' +
           '<div class="sb-session-name">' + (SESSION ? esc(SESSION.name) : 'Гость') + '</div>' +
-          '<div class="sb-session-role">' + (SESSION ? roleLabel(SESSION.role) : 'не вошли') + '</div>' +
+          '<div class="sb-session-role">' + (SESSION ? 'обучающийся' : 'не вошли') + '</div>' +
           '<button type="button" class="sb-item" data-go="#/panel"><span class="sb-num">⚙</span><span class="sb-item-label">Моя панель</span></button>' +
-          (SESSION && (SESSION.role === 'admin' || SESSION.role === 'owner')
-            ? '<button type="button" class="sb-item" data-go="#/panel"><span class="sb-num">🛠</span><span class="sb-item-label">Админ-панель</span></button>' : '') +
-          (SESSION && SESSION.role === 'owner'
-            ? '<button type="button" class="sb-item" data-go="#/panel"><span class="sb-num">🏠</span><span class="sb-item-label">Панель владельца</span></button>' : '') +
           '</div>'
-        : '<div class="profile-switch role-switch" role="group" aria-label="Режим доступа">' +
-          '<button type="button" data-role="user" class="' + (role === 'user' ? 'active' : '') + '" aria-pressed="' + (role === 'user') + '">Ученик</button>' +
-          '<button type="button" data-role="admin" class="' + (role === 'admin' ? 'active' : '') + '" aria-pressed="' + (role === 'admin') + '">Админ</button>' +
-          '</div>') +
+        : '<p class="hint sb-simple-role">Прогресс сохраняется в этом браузере.</p>') +
       '</div>';
     html += '<div class="sb-theme"><div class="sb-group-label">Тема</div>' +
       '<div class="theme-grid" role="group" aria-label="Базовая тема">' +
@@ -1478,9 +1440,7 @@
     html += '<div class="sb-group"><div class="sb-group-label">Режимы</div>' +
       '<button type="button" class="sb-item" data-go="#/trainer" data-id="trainer"><span class="sb-num">→</span><span class="sb-item-label">Тренажёр и пробный тур</span></button>' +
       '<button type="button" class="sb-item" data-go="#/cheatsheet" data-id="cheatsheet"><span class="sb-num">Σ</span><span class="sb-item-label">Шпаргалка</span></button>' +
-      (role === 'admin'
-        ? '<button type="button" class="sb-item" data-go="#/admin" data-id="admin"><span class="sb-num">⚙</span><span class="sb-item-label">Панель настройки</span></button>'
-        : '') +
+      '<button type="button" class="sb-item" data-go="#/admin" data-id="admin"><span class="sb-num">⚙</span><span class="sb-item-label">Панель настройки</span></button>' +
       '</div>';
 
     box.innerHTML = html;
@@ -4078,24 +4038,24 @@
 
   function adminGate() {
     if (!siteEnabled()) {
-      /* старая локальная страница: свободный переключатель ролей доступен */
+      /* локальная страница: панель настройки открыта, ролей нет */
       return '<div class="wrap">' +
         '<div class="crumbs"><button type="button" class="link-btn" data-go="#/">Главная</button><span>/</span><span>Панель настройки</span></div>' +
         '<div class="panel admin-gate"><div class="panel-body">' +
         '<div class="kicker">Служебный раздел</div>' +
         '<h1>Панель настройки</h1>' +
-        '<p>Сейчас включён режим ученика. Статистика, настройки функций, выгрузка и загрузка прогресса доступны в режиме администратора.</p>' +
-        '<p class="hint">Это локальный переключатель, а не защита: файл сайта и данные лежат у пользователя в браузере.</p>' +
-        '<div class="task-actions" style="margin-top:18px"><button type="button" class="btn btn-primary" data-role="admin">Включить режим администратора</button></div>' +
+        '<p>Статистика, настройки функций, выгрузка и загрузка прогресса доступны здесь.</p>' +
+        '<p class="hint">Данные сохраняются локально в этом браузере.</p>' +
+        '<div class="task-actions" style="margin-top:18px"><button type="button" class="btn btn-primary" data-go="#/admin">Открыть панель</button></div>' +
         '</div></div></div>';
     }
-    /* сайт-режим: вход через сервер */
+    /* сайт-режим: вход по имени */
     return '<div class="wrap">' +
       '<div class="crumbs"><button type="button" class="link-btn" data-go="#/">Главная</button><span>/</span><span>Моя панель</span></div>' +
       '<div class="panel admin-gate"><div class="panel-body">' +
       '<div class="kicker">Служебный раздел</div>' +
       '<h1>Моя панель</h1>' +
-      '<p>Войдите, чтобы открыть панель: обучающиеся получают свои настройки, администратор — косметические правки, владелец — всё.</p>' +
+      '<p>Войдите, чтобы открыть панель. Прогресс сохраняется в этом браузере.</p>' +
       '<div class="task-actions" style="margin-top:18px"><button type="button" class="btn btn-primary" id="openAuthBtn">Войти / зарегистрироваться</button></div>' +
       '</div></div></div>';
   }
@@ -4197,6 +4157,7 @@
 
   function viewAdmin() {
     if (!siteEnabled() && role !== 'admin') return adminGate();
+    if (siteEnabled() && !SESSION) return adminGate();
     var scoped = scopedModules();
     var s = globalStats();
     var pct = s.total ? Math.round(s.done / s.total * 100) : 0;
@@ -4205,9 +4166,7 @@
     var got = ACHIEVEMENTS.filter(function (a) { return !!achievements[a.id]; }).length;
     var isTech = profile === 'tech';
     var profileName = isTech ? 'ТТТТ' : 'КДДТ';
-    var roleChip = siteEnabled()
-      ? (SESSION ? roleLabel(SESSION.role) : 'гость')
-      : 'режим администратора';
+    var roleChip = 'обучающийся';
 
     var html = '<div class="wrap-wide">';
     html += '<div class="crumbs"><button type="button" class="link-btn" data-go="#/">Главная</button><span>/</span><span>Моя панель</span></div>';
@@ -4280,9 +4239,7 @@
       'При загрузке принимаются только известные сайту задания, а достижения пересчитываются, если их нет в файле.</p>' +
       '</div></div>';
 
-    html += '<div class="footnote">' + (siteEnabled()
-      ? 'Панель личная: прогресс, настройки и достижения сохраняются на сервере под вашей учётной записью и видны владельцу сайта.'
-      : 'Панель настройки локальная: она не защищает данные паролем и не синхронизирует их между устройствами.') + '</div>';
+    html += '<div class="footnote">Панель настройки локальная: прогресс, настройки и достижения сохраняются в этом браузере и не синхронизируются между устройствами.</div>';
     html += '</div>';
     return html;
   }
@@ -4501,8 +4458,6 @@
     if (h === '/cheatsheet') return { type: 'cheatsheet' };
     if (h === '/admin') return { type: 'admin' };
     if (h === '/panel') return { type: 'panel' };
-    if (h === '/owner') return { type: 'owner' };
-    if (h === '/mod') return { type: 'mod' };
     if (h === '/journal') return { type: 'journal' };
     if (h === '/mistakes') return { type: 'mistakes' };
     if (h === '/ticket') return { type: 'ticket' };
@@ -4543,8 +4498,6 @@
     else if (r.type === 'cheatsheet') viewEl.innerHTML = viewCheatsheet();
     else if (r.type === 'admin') viewEl.innerHTML = viewAdmin();
     else if (r.type === 'panel') viewEl.innerHTML = viewPanel();
-    else if (r.type === 'owner') viewEl.innerHTML = viewOwnerPanel();
-    else if (r.type === 'mod') viewEl.innerHTML = viewMod();
     else if (r.type === 'journal') viewEl.innerHTML = viewJournal();
     else if (r.type === 'mistakes') viewEl.innerHTML = viewMistakes();
     else if (r.type === 'ticket') viewEl.innerHTML = viewTicket();
@@ -4585,8 +4538,6 @@
     }
     if (r.type === 'admin') bindAdmin();
     if (r.type === 'panel') bindPanel();
-    if (r.type === 'owner') bindOwnerPanel();
-    if (r.type === 'mod') bindMod();
     if (r.type === 'mistakes') bindMistakes();
     if (r.type === 'journal') bindJournal();
     if (r.type === 'ticket') bindTicket();
@@ -4844,21 +4795,6 @@
         }
         return;
       }
-      var rb = e.target.closest('[data-role="user"],[data-role="admin"]');
-      if (rb) {
-        if (siteEnabled()) { toast('Роль задаётся при входе на сайт'); return; }
-        var want = rb.getAttribute('data-role');
-        if ((want === 'admin' || want === 'user') && want !== role) {
-          role = want;
-          saveRole();
-          renderSidebar();
-          if (role === 'user' && currentRoute().type === 'admin') navigateTo('#/');
-          else if (currentRoute().type === 'admin') render();
-          else markSidebar(currentRoute());
-          toast(role === 'admin' ? 'Режим администратора включён' : 'Режим ученика включён');
-        }
-        return;
-      }
       var pb = e.target.closest('[data-profile]');
       if (pb) {
         var p = pb.getAttribute('data-profile');
@@ -4964,45 +4900,25 @@
   function initSiteSession() {
     if (!siteEnabled()) return;
     loadMine();
-    api('GET', '/session', null, function (err, status, data) {
-      if (!err && status === 200 && data && data.user) {
-        writeSession({ id: data.user.id, name: data.user.name, role: data.user.role, token: SESSION ? SESSION.token : null });
-        renderSidebar();
-        markSidebar(currentRoute());
-        toast('Вы вошли как ' + data.user.name);
-        fetchMine();
-      } else {
-        writeSession(null);
-        renderSidebar();
-        showAuthModal();
-      }
-    });
-  }
-
-  function setPwdField(visible) {
-    var f = $('#authPasswordField');
-    if (f) f.hidden = !visible;
-    var pwd = $('#authPassword');
-    if (pwd) pwd.hidden = !visible;
+    readSession();
+    if (SESSION && SESSION.name) {
+      renderSidebar();
+      markSidebar(currentRoute());
+      toast('Вы вошли как ' + SESSION.name);
+    } else {
+      writeSession(null);
+      renderSidebar();
+      showAuthModal();
+    }
   }
 
   function showAuthModal() {
     var m = $('#authModal');
     if (!m) return;
     m.hidden = false;
-    var name = $('#authName'), pwd = $('#authPassword'), hint = $('#authPwdHint'), err = $('#authError');
+    var name = $('#authName'), err = $('#authError');
     if (name) name.focus();
-    setPwdField(false);
-    if (hint) hint.hidden = true;
     if (err) err.hidden = true;
-    var ownerBtn = $('#authOwnerRole');
-    if (ownerBtn) {
-      if (!OWNER_DEVICE) {
-        ownerBtn.classList.add('is-off');
-        ownerBtn.setAttribute('aria-pressed', 'false');
-        ownerBtn.querySelector('span').textContent = 'доступно только с устройства владельца';
-      }
-    }
   }
 
   function closeAuthModal() {
@@ -5014,37 +4930,19 @@
     var name = ($('#authName') || {}).value || '';
     name = name.trim();
     if (!name) { authError('Введите имя'); return; }
-    var roleBtn = $('.auth-role.is-on');
-    var want = roleBtn ? roleBtn.getAttribute('data-auth-role') : 'student';
-    var pwd = ($('#authPassword') || {}).value || '';
-    if (want === 'owner' && !OWNER_DEVICE) { authError('Вход владельца возможен только с устройства владельца'); return; }
-    if (want === 'admin' && !pwd) { authError('Администратор входит по паролю'); return; }
-    var body = { name: name, role: want };
-    if (want === 'admin' || want === 'owner') body.password = pwd;
-    var btn = $('#authEnter');
-    if (btn) { btn.disabled = true; btn.textContent = 'Вход…'; }
-    api('POST', '/login', body, function (err, status, data) {
-      if (btn) { btn.disabled = false; btn.textContent = 'Войти'; }
-      if (err) { authError('Сервер недоступен. Запустите сайт через сервер.'); return; }
-      if (status === 401) { authError('Неверный пароль администратора'); return; }
-      if (status === 403) { authError((data && data.error) || 'Доступ запрещён'); return; }
-      if (status === 404) { authError((data && data.error) || 'Такой пользователь не найден'); return; }
-      if (status !== 200 && status !== 201) { authError((data && data.error) || 'Не удалось войти'); return; }
-      writeSession({ id: data.user.id, name: data.user.name, role: data.user.role, token: data.token });
-      closeAuthModal();
-      renderSidebar();
-      syncToServer();
-      fetchMine();
-      render();
-      toast('Добро пожаловать, ' + data.user.name + '!');
-    });
+    writeSession({ id: 'local-' + name.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '-'), name: name, role: 'student', token: null });
+    closeAuthModal();
+    renderSidebar();
+    render();
+    toast('Добро пожаловать, ' + name + '!');
   }
 
   function authAsGuest() {
     writeSession(null);
     closeAuthModal();
     renderSidebar();
-    toast('Вы вошли как гость: прогресс не сохраняется');
+    render();
+    toast('Вы вошли как гость: прогресс сохраняется в этом браузере');
   }
 
   function authError(msg) {
@@ -5057,31 +4955,10 @@
   function bindAuthUi() {
     var m = $('#authModal');
     if (!m) return;
-    $$('.auth-role', m).forEach(function (b) {
-      b.addEventListener('click', function () {
-        $$('.auth-role', m).forEach(function (x) { x.classList.remove('is-on'); x.setAttribute('aria-pressed', 'false'); });
-        this.classList.add('is-on');
-        this.setAttribute('aria-pressed', 'true');
-        var w = this.getAttribute('data-auth-role');
-        var pwd = $('#authPassword'), hint = $('#authPwdHint');
-        if (w === 'admin') {
-          setPwdField(true);
-          if (hint) { hint.textContent = 'Введите пароль администратора'; hint.hidden = false; }
-        } else if (w === 'owner') {
-          setPwdField(true);
-          if (hint) { hint.textContent = 'Введите пароль владельца (только с этого устройства)'; hint.hidden = false; }
-        } else {
-          setPwdField(false);
-          if (hint) hint.hidden = true;
-        }
-      });
-    });
     var enter = $('#authEnter');
     if (enter) enter.addEventListener('click', authEnter);
     var guest = $('#authGuest');
     if (guest) guest.addEventListener('click', authAsGuest);
-    var pwd = $('#authPassword');
-    if (pwd) pwd.addEventListener('keydown', function (e) { if (e.key === 'Enter') authEnter(); });
     var name = $('#authName');
     if (name) name.addEventListener('keydown', function (e) { if (e.key === 'Enter') authEnter(); });
   }
@@ -5092,43 +4969,15 @@
     var html = '<div class="wrap-wide">';
     html += '<div class="crumbs"><button type="button" class="link-btn" data-go="#/">Главная</button><span>/</span><span>Моя панель</span></div>';
     html += '<header class="admin-hero"><div><div class="kicker">Аккаунт</div><h1>Моя панель</h1>' +
-      '<p class="mod-sub">' + esc(SESSION.name) + ' · ' + roleLabel(SESSION.role) + '</p></div>' +
-      '<span class="chip chip-ok">' + roleLabel(SESSION.role) + '</span></header>';
+      '<p class="mod-sub">' + esc(SESSION.name) + ' · обучающийся</p></div>' +
+      '<span class="chip chip-ok">обучающийся</span></header>';
 
-    if (SESSION.role === 'owner' && ownerTaskCountOn) {
-      var own = globalStats();
-      var ownPct = own.total ? Math.round(own.done / own.total * 100) : 0;
-      html += '<div class="panel" id="ownerTaskChipPanel"><div class="panel-body owner-task-summary">' +
-        '<div class="sec-head"><div><div class="kicker">Выданный вам счётчик</div><h2>Пройденных заданий</h2></div></div>' +
-        '<div class="admin-kpis">' +
-        adminKpi(own.done + ' / ' + own.total, 'заданий пройдено') +
-        adminKpi(ownPct + '%', 'выполнено профиля') +
-        '</div>' +
-        '<p class="hint">Счётчик показывает задания тренажёра (без пробного тура). ' +
-        'Выдача и скрытие — во вкладке «Выдать себе» в панели владельца. ' +
-        'Если счётчик пропал, включите его заново там же.</p>' +
-        '</div></div>';
-    }
-
-    html += '<div class="panel"><div class="panel-body">';
-    if (SESSION.role === 'admin' || SESSION.role === 'owner') {
-      html += '<div class="sec-head"><div><div class="kicker">Управление сайтом</div><h2>Активные разделы</h2></div>' +
-        '<p>' + (SESSION.role === 'owner' ? 'Полный доступ' : 'Косметические правки и запросы') + '</p></div>';
-      html += '<div class="admin-actions">' +
-        '<button type="button" class="btn btn-primary" data-go="#/admin">Личные настройки и прогресс</button>';
-      if (SESSION.role === 'admin' || SESSION.role === 'owner') {
-        html += '<button type="button" class="btn btn-primary" data-go="#/mod">Запросы владельцу</button>';
-      }
-      html += '</div>';
-    } else {
-      html += '<div class="sec-head"><div><div class="kicker">Аккаунт</div><h2>Ваши действия</h2></div>' +
-        '<p>Прогресс сохраняется автоматически. Можно предложить улучшение владельцу.</p></div>';
-      html += '<div class="admin-actions">' +
-        '<button type="button" class="btn btn-primary" data-go="#/admin">Личные настройки и прогресс</button>' +
-        '<button type="button" class="btn btn-primary" data-go="#/mod">Предложить улучшение</button>' +
-        '</div>';
-    }
-    html += '</div></div>';
+    html += '<div class="panel"><div class="panel-body">' +
+      '<div class="sec-head"><div><div class="kicker">Аккаунт</div><h2>Ваши действия</h2></div>' +
+      '<p>Прогресс сохраняется автоматически в этом браузере.</p></div>' +
+      '<div class="admin-actions">' +
+      '<button type="button" class="btn btn-primary" data-go="#/admin">Личные настройки и прогресс</button>' +
+      '</div></div></div>';
 
     html += '<div class="panel"><div class="panel-body">' +
       '<div class="sec-head"><div><div class="kicker">Сессия</div><h2>Выйти</h2></div><p>Завершить сессию на этом устройстве</p></div>' +
@@ -5141,410 +4990,16 @@
   function bindPanel() {
     var lb = $('#logoutBtn');
     if (lb) lb.addEventListener('click', function () {
-      api('POST', '/logout', null, function () {
-        writeSession(null);
-        renderSidebar();
-        navigateTo('#/');
-        showAuthModal();
-      });
+      writeSession(null);
+      renderSidebar();
+      navigateTo('#/');
+      showAuthModal();
     });
     var open = $('#openAuthBtn');
     if (open) open.addEventListener('click', showAuthModal);
   }
 
-  /* ---------------- owner panel ---------------- */
-  function viewOwnerPanel() {
-    if (!siteEnabled() || !SESSION || SESSION.role !== 'owner') {
-      return '<div class="wrap"><div class="panel admin-gate"><div class="panel-body">' +
-        '<div class="kicker">Доступ ограничен</div><h1>Панель владельца</h1>' +
-        '<p>Панель владельца доступна только владельцу с его устройства.</p>' +
-        (SESSION ? '' : '<div class="task-actions" style="margin-top:18px"><button type="button" class="btn btn-primary" id="openAuthBtn">Войти</button></div>') +
-        '</div></div></div>';
-    }
-    return '<div class="wrap-wide" id="ownerPanelRoot"><div class="empty">Загрузка…</div></div>';
-  }
-
-  function ownerUsersRows(users) {
-    return users.map(function (u) {
-      var isSelf = SESSION && u.id === SESSION.id;
-      var upd = u.lastActivityAt || u.createdAt || '';
-      var when = upd ? new Date(upd).toLocaleString('ru-RU') : '—';
-      return '<div class="arow">' +
-        '<span class="arow-name" style="cursor:default">' + esc(u.name) + (isSelf ? ' <b>(вы)</b>' : '') + '</span>' +
-        '<span class="arow-num">' + roleLabel(u.role) + '</span>' +
-        '<span class="arow-num">' + when + '</span>' +
-        (u.blocked ? '<span class="chip chip-warn">заблокирован</span>' : '') +
-        '<span class="arow-err">' +
-        '<button type="button" class="btn btn-sm btn-outline" data-own-act="view" data-uid="' + u.id + '">Данные</button> ' +
-        (u.role !== 'owner'
-          ? '<button type="button" class="btn btn-sm btn-outline" data-own-act="' + (u.blocked ? 'unblock' : 'block') + '" data-uid="' + u.id + '">' + (u.blocked ? 'Разблокировать' : 'Заблокировать') + '</button> ' +
-          '<button type="button" class="btn btn-sm btn-outline" data-own-act="' + (u.role === 'admin' ? 'unadmin' : 'admin') + '" data-uid="' + u.id + '">' + (u.role === 'admin' ? 'Снять админа' : 'Дать админа') + '</button>'
-          : '') +
-        '</span></div>';
-    }).join('');
-  }
-
-  /* ---------- панель владельца: «Выдать себе» количество пройденных заданий ---------- */
-  function ownerTaskToggleRow(u) {
-    var isSelf = SESSION && u.id === SESSION.id;
-    var on = !!u.active;
-    var state = on
-      ? 'счётчик выдан · виден в «Моей панели» ' + esc(u.name)
-      : 'счётчик скрыт';
-    var fail = '<span class="arow-err own-task-fail" style="display:none">ошибка — попробуйте ещё раз</span>';
-    return '<div class="arow" data-own-task-row="' + esc(u.id) + '">' +
-      '<span class="arow-name" style="cursor:default">' + esc(u.name) + (isSelf ? ' <b>(вы)</b>' : '') + '</span>' +
-      '<span class="arow-num">' + roleLabel(u.role) + '</span>' +
-      '<span class="arow-num own-task-state">' + state + '</span>' +
-      '<span class="arow-err">' +
-      '<label class="own-task-toggle' + (on ? ' is-on' : '') + '">' +
-      '<input type="checkbox" data-own-task-toggle="' + esc(u.id) + '"' + (on ? ' checked' : '') + '>' +
-      '<span class="setting-ui" aria-hidden="true"><span class="setting-knob"></span></span>' +
-      '<span class="own-task-label">' + (on ? 'Выдано' : 'Выдать себе') + '</span>' +
-      '</label>' + fail +
-      '</span></div>';
-  }
-
-  function bindOwnerTaskClicks(root) {
-    if (!root) return;
-    $$('[data-own-task-toggle]', root).forEach(function (cb) {
-      cb.addEventListener('change', function () {
-        var uid = cb.getAttribute('data-own-task-toggle');
-        var row = cb.closest('[data-own-task-row]');
-        var label = row ? row.querySelector('.own-task-label') : null;
-        var state = row ? row.querySelector('.own-task-state') : null;
-        var fail = row ? row.querySelector('.own-task-fail') : null;
-        var nameEl = row ? row.querySelector('.arow-name') : null;
-        var userName = nameEl ? nameEl.textContent.replace(/\s*\(вы\)\s*$/, '').trim() : 'пользователь';
-        cb.disabled = true;
-        api('PUT', '/owner/export/tasks', { userId: uid, active: cb.checked }, function (err, status) {
-          cb.disabled = false;
-          if (err || status !== 200) {
-            if (fail) fail.style.display = '';
-            cb.checked = !cb.checked;
-            return;
-          }
-          if (uid === (SESSION && SESSION.id)) {
-            ownerTaskCountOn = cb.checked;
-            saveOwnerTaskCount();
-          }
-          if (label) label.textContent = cb.checked ? 'Выдано' : 'Выдать себе';
-          if (state) state.textContent = cb.checked
-            ? 'счётчик выдан · виден в «Моей панели» ' + userName
-            : 'счётчик скрыт';
-          var t = cb.closest('.own-task-toggle');
-          if (t) t.classList.toggle('is-on', cb.checked);
-          toast(cb.checked ? 'Счётчик пройденных заданий выдан' : 'Счётчик скрыт');
-          if (uid === (SESSION && SESSION.id)) loadOwnerTaskBlocks(root, null);
-        });
-      });
-    });
-  }
-
-  function ownerTaskTotals(rows) {
-    var total = 0, right = 0, wrong = 0, answered = 0;
-    rows.forEach(function (r) {
-      total += r.right + r.wrong;
-      right += r.right;
-      wrong += r.wrong;
-      if (r.answered) answered++;
-    });
-    return { total: total, right: right, wrong: wrong, answered: answered, users: rows.length };
-  }
-
-  function ownerTaskStatsRow(u) {
-    var isSelf = SESSION && u.id === SESSION.id;
-    var right = Number(u.right) || 0, wrong = Number(u.wrong) || 0;
-    var done = right + wrong;
-    return '<div class="arow">' +
-      '<span class="arow-name" style="cursor:default">' + esc(u.name) + (isSelf ? ' <b>(вы)</b>' : '') + '</span>' +
-      '<span class="arow-bar"><span style="width:' + (done ? Math.round(right / done * 100) : 0) + '%"></span></span>' +
-      '<span class="arow-num">' + done + '</span>' +
-      '<span class="arow-num">' + right + ' верно</span>' +
-      '<span class="arow-err">' + (wrong ? 'ошибок: ' + wrong : 'без ошибок') + '</span>' +
-      '</div>';
-  }
-
-  /* Перерисовать обе части блока «Выдать себе»: переключатели и таблицу статистики.
-     Параметр keepFetched — строки уже получены (после сворачивания/переключения),
-     чтобы не дёргать сервер лишний раз. */
-  function loadOwnerTaskBlocks(root, keepFetched) {
-    if (!root) return;
-    var box = $('#ownerTaskBox'), stats = $('#ownerTaskStats');
-    if (!box && !stats) return;
-    function render(rows, active) {
-      if (box) {
-        box.innerHTML = rows.map(function (u) {
-          return ownerTaskToggleRow(Object.assign({}, u));
-        }).join('');
-      }
-      if (stats) {
-        var t = ownerTaskTotals(rows);
-        var html = '<div class="admin-kpis" style="margin-bottom:14px">' +
-          adminKpi(t.total, 'отметок на сайте') +
-          adminKpi(t.right, 'решено верно') +
-          adminKpi(t.wrong, 'с ошибками') +
-          adminKpi(active ? 'вкл' : 'выкл', 'счётчик себе') +
-          '</div>';
-        html += '<div class="panel"><div class="panel-body admin-rows">' +
-          rows.map(ownerTaskStatsRow).join('') +
-          '</div></div>';
-        stats.innerHTML = html;
-      }
-      bindOwnerTaskClicks(root);
-    }
-    if (keepFetched && keepFetched._rows) { render(keepFetched._rows, keepFetched._active); return; }
-    api('GET', '/owner/export/tasks', null, function (err, status, data) {
-      if (err || status !== 200 || !data) {
-        var msg = '<p class="hint">Не удалось загрузить статистику.</p>';
-        if (box) box.innerHTML = msg;
-        if (stats) stats.innerHTML = msg;
-        return;
-      }
-      var rows = (data.rows || []).map(function (u) {
-        return { id: u.id, userId: u.id, name: u.name, role: u.role, right: u.right, wrong: u.wrong, answered: u.answered, active: u.active };
-      });
-      keepFetched = keepFetched || {};
-      keepFetched._rows = rows;
-      keepFetched._active = !!data.ownerActive;
-      render(rows, keepFetched._active);
-    });
-  }
-
-  function ownerRequestsRows(reqs) {
-    if (!reqs.length) return '<p class="hint">Запросов пока нет.</p>';
-    return reqs.map(function (r) {
-      var when = new Date(r.createdAt).toLocaleString('ru-RU');
-      var typeLabel = (r.type === 'idea' ? 'улучшение' : r.type === 'bug' ? 'ошибка' : r.type === 'request' ? 'запрос' : 'другое');
-      return '<div class="own-req">' +
-        '<div class="own-req-top">' +
-        '<span class="arow-name" style="cursor:default">' + esc(r.userName || '?') + ' · ' + when + '</span>' +
-        '<span class="chip chip-warn">' + esc(typeLabel) + '</span>' +
-        '</div>' +
-        '<div class="own-req-text">' + esc(r.text) + '</div>' +
-        (r.ownerReply
-          ? '<div class="own-req-reply">→ ' + esc(r.ownerReply) + '</div>'
-          : '<div class="own-reply-form"><input type="text" class="own-reply-input" data-reqid="' + r.id + '" placeholder="Ответ владельца…" maxlength="2000">' +
-          '<button type="button" class="btn btn-sm btn-primary" data-own-req="answer" data-reqid="' + r.id + '">Отправить</button></div>') +
-        '</div>';
-    }).join('');
-  }
-
-  function bindOwnerPanel() {
-    var root = $('#ownerPanelRoot');
-    if (!root) return;
-    api('GET', '/owner/users', null, function (err, status, data) {
-      if (err || status !== 200) {
-        root.innerHTML = '<div class="panel admin-gate"><div class="panel-body"><h1>Ошибка доступа</h1><p>Панель владельца доступна только с устройства владельца.</p></div></div>';
-        return;
-      }
-      var users = (data && data.users) || [];
-      var html = '<div class="crumbs"><button type="button" class="link-btn" data-go="#/">Главная</button><span>/</span><span>Панель владельца</span></div>';
-      html += '<header class="admin-hero"><div><div class="kicker">Владелец</div><h1>Панель владельца</h1>' +
-        '<p class="mod-sub">' + users.length + ' ' + plural(users.length, ['пользователь', 'пользователя', 'пользователей']) + ' зарегистрировано</p></div>' +
-        '<span class="chip chip-ok">владелец</span></header>';
-      html += '<div class="sec-head"><div><div class="kicker">Журнал</div><h2>Кто заходил на сайт</h2></div>' +
-        '<p>Имена, роли и последняя активность</p></div>';
-      html += '<div class="panel"><div class="panel-body admin-rows">' + ownerUsersRows(users) + '</div></div>';
-      html += '<div class="sec-head"><div><div class="kicker">Запросы</div><h2>Запросы владельцу</h2></div>' +
-        '<p>Предложения улучшений от администраторов и обучающихся</p></div>';
-      html += '<div class="panel"><div class="panel-body admin-rows own-reqs" id="ownerReqsBox">' + ownerRequestsRows([]) + '</div></div>';
-      html += '<div class="sec-head" id="ownerTaskHead"><div><div class="kicker">Выдача себе</div><h2>Количество пройденных заданий</h2></div>' +
-        '<p>Включите счётчик — он появится в вашей личной панели под сведениями профиля</p></div>';
-      html += '<div class="panel" id="ownerTaskPanel"><div class="panel-body admin-rows" id="ownerTaskBox"><p class="hint">Загрузка…</p></div></div>';
-      html += '<div id="ownerTaskStats"><p class="hint">Загрузка статистики…</p></div>';
-      html += '<div class="sec-head" id="ownerBackupHead"><div><div class="kicker">Резервная копия</div><h2>Бэкап данных</h2></div>' +
-        '<p>Снимок users.json на этом компьютере; хранится до 30 копий</p></div>';
-      html += '<div class="panel" id="ownerBackupPanel"><div class="panel-body admin-rows" id="ownerBackupBox"><p class="hint">Загрузка…</p></div></div>';
-      root.innerHTML = html;
-      bindOwnerClicks(root);
-      loadOwnerRequests(root);
-      loadOwnerTaskBlocks(root);
-      loadOwnerBackup(root);
-    });
-  }
-
-  function loadOwnerRequests(root) {
-    api('GET', '/owner/requests', null, function (err, status, data) {
-      var box = $('#ownerReqsBox');
-      if (!box) return;
-      var reqs = (status === 200 && data && data.requests) ? data.requests : [];
-      box.innerHTML = ownerRequestsRows(reqs);
-      bindOwnerClicks(root);
-    });
-  }
-
-  /* ---------- Резервное копирование: панель владельца ---------- */
-  var BACKUP_KEEP = 30;
-  function loadOwnerBackup(root) {
-    var box = $('#ownerBackupBox');
-    if (!box) return;
-    api('GET', '/owner/backup', null, function (err, status, data) {
-      if (err || status !== 200) {
-        box.innerHTML = '<p class="hint">Не удалось получить список резервных копий.</p>';
-        if (root) bindOwnerBackup(root, box);
-        return;
-      }
-      box.innerHTML = ownerBackupList((data && data.backups) || []);
-      if (root) bindOwnerBackup(root, box);
-    });
-  }
-
-  function ownerBackupList(backups) {
-    var rows = backups.map(function (b) {
-      var when = b.mtime ? new Date(b.mtime).toLocaleString('ru-RU') : '';
-      var size = b.size ? (b.size / 1024).toFixed(1) + ' КБ' : '—';
-      return '<div class="arow">' +
-        '<span class="arow-name" style="cursor:default">' + esc(b.file) + '</span>' +
-        '<span class="arow-num">' + when + '</span>' +
-        '<span class="arow-num">' + size + '</span>' +
-        '</div>';
-    }).join('');
-    return '<div class="admin-actions" style="margin-bottom:10px">' +
-      '<button type="button" class="btn btn-primary" id="ownerBackupNow">Сделать копию сейчас</button>' +
-      '<span class="hint" style="align-self:center">Автоматически — раз в сутки, хранится ' + BACKUP_KEEP + ' копий</span></div>' +
-      (backups.length ? '<div class="admin-rows">' + rows + '</div>' : '<p class="hint">Резервных копий пока нет.</p>');
-  }
-
-  function bindOwnerBackup(root, box) {
-    var btn = $('#ownerBackupNow');
-    if (!btn) return;
-    btn.addEventListener('click', function () {
-      btn.disabled = true;
-      btn.textContent = 'Создаю…';
-      api('POST', '/owner/backup/now', null, function (err, status) {
-        btn.disabled = false;
-        btn.textContent = 'Сделать копию сейчас';
-        if (err || status !== 200) { toast('Не удалось создать резервную копию'); return; }
-        toast('Резервная копия создана');
-        loadOwnerBackup(root);
-      });
-    });
-  }
-
-  function bindOwnerClicks(root) {
-    if (!root) return;
-    $$('[data-own-act]', root).forEach(function (b) {
-      b.addEventListener('click', function () {
-        var act = this.getAttribute('data-own-act');
-        var uid = this.getAttribute('data-uid');
-        if (act === 'view') {
-          api('GET', '/owner/users/data/' + uid, null, function (err, status, data) {
-            var u = (status === 200 && data && data.user) ? data.user : null;
-            if (!u) { toast('Не удалось загрузить данные'); return; }
-            showUserDataModal(u);
-          });
-        } else if (act === 'block' || act === 'unblock' || act === 'admin' || act === 'unadmin') {
-          var payload = {};
-          if (act === 'block') payload = { blocked: true };
-          if (act === 'unblock') payload = { blocked: false };
-          if (act === 'admin') payload = { role: 'admin' };
-          if (act === 'unadmin') payload = { role: 'student' };
-          api('PUT', '/owner/users/' + uid, payload, function (err, status) {
-            if (err || status !== 200) { toast('Не удалось изменить'); return; }
-            toast('Готово');
-            bindOwnerPanel();
-          });
-        }
-      });
-    });
-    $$('[data-own-req]', root).forEach(function (b) {
-      b.addEventListener('click', function () {
-        var reqid = this.getAttribute('data-reqid');
-        var input = root.querySelector('.own-reply-input[data-reqid="' + reqid + '"]');
-        var text = (input ? input.value : '').trim();
-        if (!text) { toast('Введите текст ответа'); return; }
-        api('PUT', '/owner/requests/' + reqid, { ownerReply: text, status: 'done' }, function (err, status) {
-          if (err || status !== 200) { toast('Не удалось отправить ответ'); return; }
-          toast('Ответ отправлен');
-          loadOwnerRequests(document.getElementById('ownerPanelRoot'));
-        });
-      });
-    });
-  }
-
-  function showUserDataModal(u) {
-    var body = '<div class="wrap" id="userDataModalRoot"><div class="panel admin-gate"><div class="panel-body">' +
-      '<div class="kicker">Ученик</div><h1>' + esc(u.name) + '</h1>' +
-      '<p class="mod-sub">' + roleLabel(u.role) + (u.blocked ? ' · заблокирован' : '') + '</p>' +
-      '<p><b>Создан:</b> ' + (u.createdAt ? new Date(u.createdAt).toLocaleString('ru-RU') : '—') + '</p>' +
-      '<p><b>Активен:</b> ' + (u.lastActivityAt ? new Date(u.lastActivityAt).toLocaleString('ru-RU') : '—') + '</p>' +
-      (u.settings && typeof u.settings === 'object' && Object.keys(u.settings).length
-        ? '<h3>Настройки</h3><pre>' + esc(JSON.stringify(u.settings, null, 2)) + '</pre>' : '') +
-      (u.progress && Object.keys(u.progress).length
-        ? '<h3>Прогресс</h3><p>Отметок: ' + Object.keys(u.progress).length + '</p>' +
-          '<details><summary>Показать отметки</summary><pre>' + esc(JSON.stringify(u.progress, null, 2)) + '</pre></details>'
-        : '<p class="hint">Прогресса пока нет</p>') +
-      (u.achievements && Object.keys(u.achievements).length
-        ? '<h3>Достижения</h3><p>' + Object.keys(u.achievements).length + ' шт.</p>' : '') +
-      '<div class="task-actions" style="margin-top:18px"><button type="button" class="btn btn-primary" id="closeUserModal">Закрыть</button></div>' +
-      '</div></div></div>';
-    var overlay = document.createElement('div');
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px';
-    overlay.innerHTML = body;
-    document.body.appendChild(overlay);
-    var close = overlay.querySelector('#closeUserModal');
-    if (close) close.addEventListener('click', function () { overlay.remove(); });
-    overlay.addEventListener('click', function (e) { if (e.target === overlay) overlay.remove(); });
-  }
-
-  /* ---------------- requests to owner ---------------- */
-  function viewMod() {
-    if (!siteEnabled() || !SESSION) return adminGate();
-    return '<div class="wrap-wide" id="modRoot"><div class="empty">Загрузка…</div></div>';
-  }
-
-  function bindMod() {
-    var root = $('#modRoot');
-    if (!root) return;
-    var html = '<div class="crumbs"><button type="button" class="link-btn" data-go="#/">Главная</button><span>/</span><span>Запросы владельцу</span></div>';
-    html += '<header class="admin-hero"><div><div class="kicker">Предложения</div><h1>Запросы владельцу</h1>' +
-      '<p class="mod-sub">Предложите улучшение сайта — владелец увидит его в своей панели</p></div></header>';
-    html += '<div class="panel"><div class="panel-body">' +
-      '<label class="settings-select"><span>Ваш запрос</span>' +
-      '<textarea id="modText" rows="4" placeholder="Например: добавить тему про 3D-печать, исправить опечатку в разделе…"></textarea></label>' +
-      '<div class="task-actions" style="margin-top:12px"><button type="button" class="btn btn-primary" id="modSend">Отправить владельцу</button></div>' +
-      '</div></div>';
-    html += '<div class="sec-head"><div><div class="kicker">История</div><h2>Мои запросы</h2></div><p>Ответы владельца появляются здесь</p></div>';
-    html += '<div class="panel"><div class="panel-body admin-rows" id="modList"><p class="hint">Загрузка…</p></div></div>';
-    root.innerHTML = html;
-
-    var send = $('#modSend');
-    if (send) send.addEventListener('click', function () {
-      var btn = this;
-      var text = (($('#modText') || {}).value || '').trim();
-      if (!text) { toast('Введите текст запроса'); return; }
-      btn.disabled = true;
-      api('POST', '/requests', { text: text, type: 'idea' }, function (err, status) {
-        btn.disabled = false;
-        if (err || status !== 201 && status !== 200) { toast('Не удалось отправить'); return; }
-        toast('Запрос отправлен владельцу');
-        $('#modText').value = '';
-        loadMyRequests();
-      });
-    });
-    loadMyRequests();
-  }
-
-  function loadMyRequests() {
-    var box = $('#modList');
-    if (!box) return;
-    api('GET', '/requests', null, function (err, status, data) {
-      if (err || status !== 200) { box.innerHTML = '<p class="hint">Не удалось загрузить.</p>'; return; }
-      var reqs = (data && data.requests) || [];
-      if (!reqs.length) { box.innerHTML = '<p class="hint">Запросов пока нет.</p>'; return; }
-      box.innerHTML = reqs.map(function (r) {
-        var when = new Date(r.createdAt).toLocaleString('ru-RU');
-        return '<div class="arow">' +
-          '<span class="arow-name" style="cursor:default">' + when + '</span>' +
-          '<span class="arow-err">' + esc(r.text) + '</span>' +
-          (r.ownerReply
-            ? '<span class="arow-num">Ответ: ' + esc(r.ownerReply) + '</span>'
-            : '<span class="chip chip-warn">ожидает ответа</span>') +
-          '</div>';
-      }).join('');
-    });
-  }
+  /* ---------------- requests to owner (removed: серверной роли владельца нет) ---------------- */
 
   /* ---------------- boot ---------------- */
   function bindNav(root) {
@@ -5588,13 +5043,11 @@
       store.load();
       loadAchievements();
       loadProfile();
-      loadRole();
       loadTheme();
       loadCdTime();
       loadSettings();
       loadHolidayMode();
       loadSnow();
-      loadOwnerTaskCount();
       loadLimits();
       limitsStartSession();
       runLocalBackupTick();

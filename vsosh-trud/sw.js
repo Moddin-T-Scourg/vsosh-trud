@@ -9,7 +9,7 @@
 
 'use strict';
 
-const CACHE_VERSION = 'vsosh-trud-v20';
+const CACHE_VERSION = 'vsosh-trud-v21';
 const CACHE_NAME = 'vsosh-trud-cache-' + CACHE_VERSION;
 
 const STATIC_ASSETS = [
