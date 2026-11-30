@@ -1,0 +1,39 @@
+# Служебные папки MultiTool
+.gigatool/
+.multitool/
+.office-verify/
+.pi-workflow/
+
+# Пользовательские данные и бэкапы сервера (не публиковать!)
+vsosh-trud-site/data/
+vsosh-trud-site/server-restart.log
+vsosh-trud-site/server-restart.log.err
+vsosh-trud-site/_srv.err.log
+vsosh-trud-site/_srv.out.log
+vsosh-trud-site/_apitest.ps1
+
+# Вспомогательные скрипты анализа/проверки
+_an*.py
+_analyze.py
+_coverage.py
+_inventory.py
+_kwcheck.py
+_css_backup.txt
+_probe.cjs
+_syncheck.cjs
+
+# Материалы разбора прошлых лет и OCR (не часть сайта)
+reg2022/
+reg2023/
+reg2024/
+reg2025/
+*.ocr.md
+всероссийская-олимпиада-по-труду-технологии-задания.md
+задания-всош-по-труду-технологии.md
+задания-регионального-этапа-*.md
+
+# Локальный кэш и временные файлы
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

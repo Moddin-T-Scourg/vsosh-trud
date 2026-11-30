@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Труд (технология) — теория и тренажёр для ВсОШ</title>
+<meta name="description" content="Подготовка к теоретическому туру муниципального и регионального этапа ВсОШ по труду (технологии): темы с теорией и интерактивными заданиями, тренажёр и шпаргалка. Профили ТТТТ и КДДТ.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#1d4ed8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Труд ВсОШ">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4ed8'/%3E%3Cpath d='M7.5 9h17v3.2h-6.8V24h-3.4V12.2H7.5z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script>try{var t=localStorage.getItem('vsosh-trud-theme-v1'),base={light:1,dark:1,chemical:1,green:1},m=new Date().getMonth(),s=(m===11||m<=1)?'winter':(m<=4)?'spring':(m<=7)?'summer':'autumn';if(t&&t.indexOf('season-')===0&&t!=='season-'+s)t='';if(base[t]){document.documentElement.setAttribute('data-theme',t);}else if(t&&localStorage.getItem('vsosh-trud-theme-vars-v1')){document.documentElement.setAttribute('data-theme',t);document.documentElement.setAttribute('data-theme-kind','zone');var raw=localStorage.getItem('vsosh-trud-theme-vars-v1');if(raw){var vars=JSON.parse(raw);for(var k in vars){if(Object.prototype.hasOwnProperty.call(vars,k))document.documentElement.style.setProperty(k,vars[k]);}}var mode=localStorage.getItem('vsosh-trud-theme-mode-v1');if(mode==='dark'||mode==='light')document.documentElement.style.colorScheme=mode;}else{document.documentElement.setAttribute('data-theme','chemical');}}catch(e){document.documentElement.setAttribute('data-theme','chemical');}</script>
+<script>try{if(localStorage.getItem('vsosh-trud-snow-v1')==='on')document.documentElement.setAttribute('data-snow','on');}catch(e){}</script>
+<script>try{var t=localStorage.getItem('vsosh-trud-theme-v1');if(t&&t.indexOf('cd-')===0){var ct=localStorage.getItem('vsosh-trud-cd-time-v1');if(ct==='past'||ct==='present'||ct==='future')document.documentElement.setAttribute('data-cd-time',ct);}}catch(e){}</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+<div class="holiday-strip" id="holidayStrip" hidden>
+  <div class="holiday-strip-in">
+    <span class="holiday-lights" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <span class="holiday-mark" id="holidayMark" aria-hidden="true">✦</span>
+    <span class="holiday-copy"><b id="holidayTitle">Праздник</b><span id="holidayCount"></span></span>
+    <button type="button" class="holiday-close" id="holidayClose" aria-label="Скрыть праздничное оформление">×</button>
+  </div>
+</div>
+  <header class="topbar">
+    <div class="topbar-in">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Открыть меню тем" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button type="button" class="brand" data-go="#/">
+        <span class="brand-mark" aria-hidden="true">Т</span>
+        <span class="brand-text">
+          <strong>Труд (технология)</strong>
+          <span>теоретический тур ВсОШ</span>
+        </span>
+      </button>
+      <div class="top-progress" id="topProgress" title="Решённые задания">
+        <div class="top-progress-bar"><span id="topProgressFill"></span></div>
+        <span class="top-progress-label" id="topProgressLabel">0 / 0</span>
+      </div>
+      <span class="top-timer" id="topTimer" hidden aria-live="polite"></span>
+      <span class="top-timer sched-header" id="schedHeader" hidden aria-live="polite"></span>
+      <nav class="top-actions" aria-label="Режимы">
+        <button type="button" class="btn btn-ghost" data-go="#/trainer">Тренажёр</button>
+        <button type="button" class="btn btn-ghost" data-go="#/cheatsheet">Шпаргалка</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="shell">
+    <h1 class="sr-only" id="staticTitle">Подготовка к теоретическому туру ВсОШ по труду (технологии)</h1>
+    <aside class="sidebar" id="sidebar" aria-label="Темы">
+      <div class="sidebar-in" id="sidebarIn"></div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+    <main class="view" id="view" tabindex="-1"></main>
+  </div>
+</div>
+
+<div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="auth-modal" id="authModal" hidden>
+  <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="auth-head">
+      <span class="auth-badge">Вход на сайт</span>
+      <h2 id="authTitle">Кто вы?</h2>
+      <p class="auth-sub">Выберите роль и войдите. Прогресс и настройки сохраняются на сервере.</p>
+    </div>
+    <div class="auth-body">
+      <label class="auth-field"><span>Имя</span><input type="text" id="authName" placeholder="Ваше имя" autocomplete="name"></label>
+      <div class="auth-roles" role="radiogroup" aria-label="Роль">
+        <button type="button" class="auth-role is-on" data-auth-role="student" aria-pressed="true">
+          <span class="auth-role-mark" aria-hidden="true">🎓</span>
+          <span class="auth-role-txt"><b>Обучающийся</b><span>Решать задания, смотреть прогресс</span></span>
+        </button>
+        <button type="button" class="auth-role" data-auth-role="admin" aria-pressed="false">
+          <span class="auth-role-mark" aria-hidden="true">🛠</span>
+          <span class="auth-role-txt"><b>Администратор</b><span>Вход по паролю: косметические правки</span></span>
+        </button>
+        <button type="button" class="auth-role" data-auth-role="owner" aria-pressed="false">
+          <span class="auth-role-mark" aria-hidden="true">🏠</span>
+          <span class="auth-role-txt"><b>Владелец</b><span>доступно только с устройства владельца</span></span>
+        </button>
+      </div>
+      <label class="auth-field" id="authPasswordField" hidden><span>Пароль</span><input type="password" id="authPassword" autocomplete="current-password"></label>
+      <p class="auth-hint" id="authPwdHint" hidden></p>
+      <p class="auth-error" id="authError" hidden></p>
+      <div class="auth-actions">
+        <button type="button" class="btn btn-primary btn-block" id="authEnter">Войти</button>
+        <button type="button" class="btn btn-ghost btn-block" id="authGuest">Продолжить как гость</button>
+      </div>
+    </div>
+    <div class="auth-foot">Гость может заниматься, но прогресс не сохранится на сервере.</div>
+  </div>
+</div>
+
+<script src="data/core.js"></script>
+<script src="data/tech.js"></script>
+<script src="data/home.js"></script>
+<script src="data/theory-extra.js"></script>
+<script src="data/tasks-extra.js"></script>
+<script src="data/trial-figures.js"></script>
+<script src="data/trial.js"></script>
+<script src="app.js"></script>
+<script>
+/* Регистрация service worker для офлайн-режима (только по http/https). */
+if ('serviceWorker' in navigator) {
+  try {
+    navigator.serviceWorker.register('./sw.js').catch(function (err) {
+      console.warn('SW register failed:', err);
+    });
+  } catch (e) {
+    console.warn('SW register error:', e);
+  }
+}
+</script>
+</body>
+</html>
